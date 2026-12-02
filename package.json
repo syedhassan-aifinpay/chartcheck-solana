@@ -1,0 +1,22 @@
+{
+  "name": "chartcheck-solana",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Check a Solana price claim against historical trading pools.",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
