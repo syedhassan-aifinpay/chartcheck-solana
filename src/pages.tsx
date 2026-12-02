@@ -19,14 +19,7 @@ async function publicLookup(form: Form, signal: AbortSignal) {
     return archivedClaim({ claim: form.claim });
   }
   if (form.mode !== "live") throw Error("Unknown data source.");
-  return checkClaim(form, {
-    fetchImpl: (resource, init = {}) => {
-      const combined = init.signal
-        ? AbortSignal.any([signal, init.signal])
-        : signal;
-      return fetch(resource, { ...init, signal: combined });
-    },
-  });
+  return checkClaim(form, { signal });
 }
 
 createRoot(document.getElementById("root")!).render(

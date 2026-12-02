@@ -247,3 +247,84 @@ test("USDC and USDT mint matches outrank ticker lookalikes in the source list", 
     [ids[1], ids[2], ids[0]],
   );
 });
+
+test("retries once after a transient gateway failure, never after a visible rate limit", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return calls === 1 ? new Response(null, { status: 502 }) : ok({ data: [] });
+  };
+  assert.equal(
+    (await checkClaim(input, { now, fetchImpl })).status,
+    "insufficient",
+  );
+  assert.equal(calls, 2);
+  for (const status of [429, 403]) {
+    let count = 0;
+    await assert.rejects(() =>
+      checkClaim(input, {
+        now,
+        fetchImpl: async () => {
+          count++;
+          return new Response(null, { status });
+        },
+      }),
+    );
+    assert.equal(count, 1);
+  }
+  let fails = 0;
+  await assert.rejects(
+    () =>
+      checkClaim(input, {
+        now,
+        fetchImpl: async () => {
+          fails++;
+          throw new TypeError("disconnected");
+        },
+      }),
+    (e) => e.status === 503,
+  );
+  assert.equal(fails, 2);
+});
+test("reuses previously successful public reads across claims; paid reads and injected fetches are isolated", async () => {
+  let calls = 0;
+  const fetchImpl = async (url) => {
+    calls++;
+    return url.includes("/tokens/")
+      ? ok({ data: [listed(ids[0]), listed(ids[1])] })
+      : ok(payload(rows));
+  };
+  await checkClaim(input, { now, fetchImpl });
+  assert.equal(calls, 3);
+  await checkClaim({ ...input, claim: "0.0" }, { now, fetchImpl });
+  assert.equal(calls, 3);
+  await checkClaim(input, { now, proKey: "test-only", fetchImpl });
+  assert.equal(calls, 6);
+  await checkClaim(input, { now, proKey: "test-only", fetchImpl });
+  assert.equal(calls, 9);
+  const other = (...args) => fetchImpl(...args);
+  await checkClaim(input, { now, fetchImpl: other });
+  assert.equal(calls, 12);
+});
+test("caller cancellation reaches in-flight fetch and prevents retries or cached responses", async () => {
+  const ctrl = new AbortController();
+  let calls = 0;
+  const fetchImpl = (_url, { signal }) =>
+    new Promise((_resolve, reject) => {
+      calls++;
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+    });
+  const active = checkClaim(input, { now, signal: ctrl.signal, fetchImpl });
+  ctrl.abort();
+  await assert.rejects(
+    () => active,
+    (e) => e.status === 499,
+  );
+  await assert.rejects(
+    () => checkClaim(input, { now, signal: ctrl.signal, fetchImpl }),
+    (e) => e.status === 499,
+  );
+  assert.equal(calls, 1);
+});

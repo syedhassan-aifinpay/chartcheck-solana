@@ -16,7 +16,7 @@ const files = new Map([
   ["/app.css", ["dist/app.css", "text/css; charset=utf-8"]],
 ]);
 
-async function api(params) {
+async function api(params, signal) {
   const mode = params.get("mode") || "live";
   const claim = params.get("claim") ?? "";
   const mint = params.get("mint");
@@ -37,6 +37,7 @@ async function api(params) {
   const body = await checkClaim(
     { mint, date, claim },
     {
+      signal,
       proKey: process.env.COINGECKO_PRO_API_KEY,
       demoKey: process.env.COINGECKO_DEMO_API_KEY,
     },
@@ -53,7 +54,11 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, "http://localhost");
     if (url.pathname === "/api/check") {
-      const { status, body } = await api(url.searchParams);
+      const cancelled = new AbortController();
+      response.once("close", () => {
+        if (!response.writableEnded) cancelled.abort();
+      });
+      const { status, body } = await api(url.searchParams, cancelled.signal);
       response.writeHead(status, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",

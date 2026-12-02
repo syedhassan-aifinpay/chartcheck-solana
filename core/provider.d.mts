@@ -70,6 +70,7 @@ export interface CheckOptions {
   demoKey?: string;
   now?: number;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }
 export const SOL_MINT: string;
 export const EXAMPLE_DATE: string;

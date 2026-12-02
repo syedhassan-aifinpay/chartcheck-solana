@@ -96,40 +96,134 @@ function apiConfig(options) {
   };
 }
 
-async function getJson(url, config, request) {
+const publicCaches = new WeakMap();
+const byAddressTimeout = 18000;
+const cacheLimit = 32;
+
+function cancelled(signal) {
+  if (signal?.aborted)
+    throw new ClaimError(499, "Market data lookup was cancelled.");
+}
+
+function makeReadContext(options) {
+  const request = options.fetchImpl ?? fetch;
+  const config = apiConfig(options);
+  let cache;
+  if (config.base === publicApi) {
+    cache = publicCaches.get(request);
+    if (!cache) {
+      cache = new Map();
+      publicCaches.set(request, cache);
+    }
+  }
+  return { config, request, cache, signal: options.signal, rateLimited: false };
+}
+
+async function requestOnce(url, ctx) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const onCancel = () => controller.abort();
+  cancelled(ctx.signal);
+  ctx.signal?.addEventListener("abort", onCancel, { once: true });
+  const timer = setTimeout(onCancel, byAddressTimeout);
   try {
-    const res = await request(url, {
-      headers: { accept: "application/json", ...config.headers },
+    const res = await ctx.request(url, {
+      headers: { accept: "application/json", ...ctx.config.headers },
+      credentials: "omit",
       signal: controller.signal,
       redirect: "error",
     });
-    if (res.status === 429)
+    if (res.status === 429) {
+      ctx.rateLimited = true;
       throw new ClaimError(
         429,
         "CoinGecko’s rate limit was reached. Please try again later.",
       );
-    if (res.status === 404) return { data: [] };
+    }
+    if (res.status === 404) return { json: { data: [] }, cacheable: false };
     if (res.status === 401 || res.status === 403)
       throw new ClaimError(
         503,
         "The market data provider rejected this request. Please check provider access or try the archived example.",
       );
+    if ([408, 500, 502, 503, 504].includes(res.status))
+      throw new TypeError("Transient upstream response");
     if (!res.ok)
       throw new ClaimError(
         503,
-        "The market data provider is temporarily unavailable. Please try again shortly.",
+        "The market data provider could not complete this request.",
       );
-    return await res.json();
-  } catch (err) {
-    if (err instanceof ClaimError) throw err;
-    throw new ClaimError(
-      503,
-      "The market data provider did not respond in time or returned an unreadable response.",
-    );
+    let json;
+    try {
+      json = await res.json();
+    } catch (error) {
+      if (error instanceof SyntaxError)
+        throw new ClaimError(
+          502,
+          "The market data provider returned unreadable JSON.",
+        );
+      throw error;
+    }
+    return { json, cacheable: true };
   } finally {
     clearTimeout(timer);
+    ctx.signal?.removeEventListener("abort", onCancel);
+  }
+}
+
+function retryDelay(signal) {
+  cancelled(signal);
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(new ClaimError(499, "Market data lookup was cancelled."));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, 650);
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+async function getJson(url, ctx) {
+  cancelled(ctx.signal);
+  const hit = ctx.cache?.get(url);
+  if (hit && hit.until > Date.now()) {
+    ctx.cache.delete(url);
+    ctx.cache.set(url, hit);
+    return hit.json;
+  }
+  if (hit) ctx.cache.delete(url);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { json, cacheable } = await requestOnce(url, ctx);
+      cancelled(ctx.signal);
+      const pastCandles = url.includes("/ohlcv/");
+      const validShape = pastCandles
+        ? Array.isArray(json?.data?.attributes?.ohlcv_list) &&
+          [json.meta?.base?.address, json.meta?.quote?.address].includes(
+            new URL(url).searchParams.get("token"),
+          )
+        : Array.isArray(json?.data);
+      if (ctx.cache && cacheable && validShape) {
+        if (ctx.cache.size >= cacheLimit)
+          ctx.cache.delete(ctx.cache.keys().next().value);
+        ctx.cache.set(url, {
+          until: Date.now() + (pastCandles ? 3600000 : 120000),
+          json,
+        });
+      }
+      return json;
+    } catch (error) {
+      cancelled(ctx.signal);
+      if (error instanceof ClaimError) throw error;
+      if (attempt === 1 || ctx.rateLimited)
+        throw new ClaimError(
+          503,
+          "The market data provider could not be reached. Please try again shortly or open the archived example.",
+        );
+      await retryDelay(ctx.signal);
+    }
   }
 }
 
@@ -173,18 +267,17 @@ function identifyPools(reported, mint) {
   return [...unique.values()].sort((a, b) => b.pairRank - a.pairRank);
 }
 
-async function readPool(pool, spec, config, request) {
+async function readPool(pool, spec, ctx) {
   const ranges = candleRequests(spec);
   const rows = [];
   let symbol = null;
   for (const part of ranges) {
     const json = await getJson(
-      config.base +
+      ctx.config.base +
         pathForPool(pool.address, spec.interval) +
         "?" +
         queryFor(spec, part.end, part.limit),
-      config,
-      request,
+      ctx,
     );
     if (Array.isArray(json.data) && !json.data.length) continue;
     const token = [json.meta?.base, json.meta?.quote].find(
@@ -208,12 +301,10 @@ async function readPool(pool, spec, config, request) {
 
 export async function checkClaim(input, options = {}) {
   const spec = validateClaim(input, { now: options.now ?? Date.now() });
-  const config = apiConfig(options);
-  const request = options.fetchImpl ?? fetch;
+  const ctx = makeReadContext(options);
   const listing = await getJson(
-    config.base + "/networks/solana/tokens/" + spec.mint + "/pools?page=1",
-    config,
-    request,
+    ctx.config.base + "/networks/solana/tokens/" + spec.mint + "/pools?page=1",
+    ctx,
   );
   if (!Array.isArray(listing.data))
     throw new ClaimError(
@@ -241,17 +332,18 @@ export async function checkClaim(input, options = {}) {
   }
   const selected = poolOrder.slice(0, 3);
   const notices = [
-    config.source +
+    ctx.config.source +
       ". Current pool discovery samples up to three pools that existed by the end of the selected day. Stablecoin pairs (native USDC or USDT) come first, then wrapped SOL pairs, then other pools. Within each group, distinct venues are preferred. This is not an exhaustive historical list.",
   ];
   const settlements = await Promise.all(
     selected.map((pool) =>
-      readPool(pool, spec, config, request).then(
+      readPool(pool, spec, ctx).then(
         (value) => ({ value }),
         (error) => ({ error }),
       ),
     ),
   );
+  cancelled(ctx.signal);
   const failed = settlements.filter((x) => x.error);
   if (failed.length && failed.length === selected.length)
     throw (failed.find((x) => x.error?.status === 429) || failed[0]).error;
