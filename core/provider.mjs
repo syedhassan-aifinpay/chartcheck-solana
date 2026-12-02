@@ -98,7 +98,7 @@ function apiConfig(options) {
 
 async function getJson(url, config, request) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7500);
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const res = await request(url, {
       headers: { accept: "application/json", ...config.headers },

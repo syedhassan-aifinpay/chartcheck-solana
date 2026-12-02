@@ -2,7 +2,9 @@
 
 ChartCheck helps a reporter verify a Solana price headline before publishing. Enter a token's mint address, a percentage claim and a completed UTC date. The evidence report compares the peak or trough with the closing return in each sampled pool, identifies coverage gaps and links back to the data.
 
-[Reproduce the 1 December SOL case](docs/december-1-sol.md)
+[Open ChartCheck](https://syedhassan-aifinpay.github.io/chartcheck-solana/) · [Reproduce the 1 December SOL case](docs/december-1-sol.md)
+
+![ChartCheck claim desk with a saved SOL price claim](docs/screens/01-claim-desk.png)
 
 ## Run locally
 
@@ -34,9 +36,21 @@ With a CoinGecko Analyst key, set `COINGECKO_PRO_API_KEY`; for a Demo key, set `
 
 Every live check starts from a Solana mint address and queries pools on the Solana network. A token may appear on either side of a pair; the mint determines which asset's USD prices enter the calculation. The links in a report identify the actual pools. Checking and sharing evidence requires no wallet connection or signature.
 
+## Reading the report
+
+The chart plots observed pool data for the chosen date and the table exposes the denominator, returns and coverage separately for each trading venue. Use **Copy citation** for text with the sources or **Save evidence card** for a PNG that travels with the figures.
+
+![Price evidence for the checked claim](docs/screens/02-price-evidence.png)
+
+![Comparison of sampled Solana pools](docs/screens/03-pool-comparison.png)
+
 ## Scope of a verdict
 
 Prices in the report describe observed trades in sampled pools. A high in one pool and the final close across two pools can support two different sentences about the same day. For a pool to count in a verdict, the opening and closing intervals must contain trades, at least 75% of the day's intervals must have valid observations, and conflicting duplicate candles must be absent. ChartCheck requires two comparable pools. It keeps the precision entered by the writer: a claim of 2.8% is tested at one decimal, while 2.80% is tested at two. The fixed sample is a research case, with the same terms and values for each reader. A fresh lookup depends on current API coverage and availability.
+
+## Public browser edition
+
+The judges’ link runs this same interface from GitHub Pages. It contacts the public GeckoTerminal API directly in the browser and uses no credentials. The default saved report is packaged into the site. If the upstream service rate-limits a live request, the interface displays the error and the last completed result. To reproduce the static package, run `npm run build:pages` after `npm ci`. The output lives in `docs/`.
 
 ## Project
 
