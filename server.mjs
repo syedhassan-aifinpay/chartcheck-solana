@@ -8,6 +8,8 @@ import {
   SOL_MINT,
 } from "./core/provider.mjs";
 
+import { snapshotClaim } from "./core/snapshot.mjs";
+
 const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["dist/app.js", "text/javascript; charset=utf-8"]],
@@ -19,6 +21,8 @@ async function api(params) {
   const claim = params.get("claim") ?? "";
   const mint = params.get("mint");
   const date = params.get("date");
+  if (mode === "snapshot")
+    return { status: 200, body: snapshotClaim({ mint, date, claim }) };
   if (mode === "archive") {
     if (mint !== SOL_MINT || date !== EXAMPLE_DATE) {
       return {
@@ -81,13 +85,11 @@ const server = createServer(async (request, response) => {
         "ChartCheck request failed:",
         error instanceof Error ? error.name : "UnknownError",
       );
-      response
-        .writeHead(500, { "Content-Type": "application/json" })
-        .end(
-          JSON.stringify({
-            error: "The report could not be loaded. Check setup and try again.",
-          }),
-        );
+      response.writeHead(500, { "Content-Type": "application/json" }).end(
+        JSON.stringify({
+          error: "The report could not be loaded. Check setup and try again.",
+        }),
+      );
     }
   }
 });

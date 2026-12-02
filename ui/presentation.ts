@@ -26,12 +26,15 @@ export const refLink = (r: Report) => {
     mint: r.mint,
     date: r.date,
     claim: r.claim,
-    mode: r.sourceMode === "archive" ? "archive" : "live",
+    mode: r.sourceMode,
   }).toString();
   return u.href;
 };
 export const citation = (r: Report) =>
   [
+    ...(r.sourceMode === "snapshot"
+      ? ["Saved source snapshot captured 2 December 2026, 20:30 UTC."]
+      : []),
     r.summary,
     ...r.pools
       .filter((p) => p.usable)
@@ -104,7 +107,11 @@ export async function exportCard(r: Report) {
     "32px sans-serif",
   );
   txt(r.title, 64, 249, "bold 65px Georgia");
-  const words = r.summary.split(" ");
+  const wording =
+    (r.sourceMode === "snapshot"
+      ? "Saved observations captured 2 December 2026 at 20:30 UTC. "
+      : "") + r.summary;
+  const words = wording.split(" ");
   let line = "",
     y = 310;
   x.font = "28px sans-serif";

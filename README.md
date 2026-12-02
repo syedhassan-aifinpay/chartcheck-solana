@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:4173**. The saved case runs offline after installation. New lookups require internet access. Try the three worked claims to compare an intraday high, a supported close and a move beyond the observed range. The fourth case makes a live request for a thinly traded token. When verified on 2 December, its single eligible pool had four of the 24 hourly candles and no measurable daily close. Choose **Fetch from CoinGecko** to run your own query.
+Open **http://127.0.0.1:4173**. The saved case runs offline after installation. New lookups require internet access. Try the three worked claims to compare an intraday high, a supported close and a move beyond the observed range. The fourth case makes a live request for a thinly traded token. When verified on 2 December, its single eligible pool had four of the 24 hourly candles and no measurable daily close. If the provider is unavailable, the checker can open the timestamped observations for this case. [Inspect the saved sparse-market evidence](https://syedhassan-aifinpay.github.io/chartcheck-solana/?mode=snapshot&mint=DLp9NAmY1UHsxhPMRNxr8ntZNBCdg3njRAATrgxtH4Vy&date=2026-12-01&claim=10.0). Choose **Fetch from CoinGecko** to run your own query.
 
 To set a different port or use a CoinGecko API key, copy `.env.example` to `.env`, fill in the values you want and restart the server. The free public source works with both credential fields blank.
 
@@ -43,6 +43,8 @@ The chart plots observed pool data for the chosen date and the table exposes the
 ![Price evidence for the checked claim](docs/screens/02-price-evidence.png)
 
 ![Comparison of sampled Solana pools](docs/screens/03-pool-comparison.png)
+
+[Download a real evidence card](docs/screens/evidence-card.png)
 
 ## Scope of a verdict
 

@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Chart } from "./Chart";
 import {
+  SNAPSHOT_MINT,
+  SNAPSHOT_DATE,
+  snapshotClaim,
+} from "../core/snapshot.mjs";
+import {
   SOL,
   EXAMPLE,
   pct,
@@ -90,7 +95,8 @@ export default function ChartCheck({
     setToast("");
     try {
       const params = new URLSearchParams(f);
-      const data = await lookup(f, ctl.signal);
+      const data =
+        f.mode === "snapshot" ? snapshotClaim(f) : await lookup(f, ctl.signal);
       if (version !== pending.current) return;
       setResult(data);
       setSelected(0);
@@ -115,7 +121,12 @@ export default function ChartCheck({
         mint: q.get("mint") ?? SOL,
         date: q.get("date") ?? EXAMPLE,
         claim: q.get("claim") ?? "2.8",
-        mode: q.get("mode") === "archive" ? "archive" : "live",
+        mode:
+          q.get("mode") === "snapshot"
+            ? "snapshot"
+            : q.get("mode") === "archive"
+              ? "archive"
+              : "live",
       };
       setForm(f);
       void run(f, false);
@@ -142,7 +153,12 @@ export default function ChartCheck({
     p = r.pools[selected],
     symbol = r.symbol || "Token",
     day = prettyDate(r.date),
-    newest = r.sourceMode === "archive",
+    sourceLabel =
+      r.sourceMode === "snapshot"
+        ? "Snapshot · 2 Dec 2026, 20:30 UTC"
+        : r.sourceMode === "archive"
+          ? "Archived case"
+          : "Live query",
     num = Number(r.claim);
   const hi = num < 0 ? p?.lowPct : p?.highPct,
     highest = num < 0 ? "Open to low" : "Open to high";
@@ -235,10 +251,21 @@ export default function ChartCheck({
                     if (mode === "archive") {
                       setForm(example(form.claim));
                       setError("");
+                    } else if (mode === "snapshot") {
+                      setForm({
+                        mint: SNAPSHOT_MINT,
+                        date: SNAPSHOT_DATE,
+                        claim: form.claim,
+                        mode,
+                      });
+                      setError("");
                     } else edit("mode", mode);
                   }}
                 >
                   <option value="archive">Saved SOL case · 1 Dec 2026</option>
+                  <option value="snapshot">
+                    Saved jimmy observations · 1 Dec 2026
+                  </option>
                   <option value="live">Fetch from CoinGecko</option>
                 </select>
               </label>
@@ -249,6 +276,20 @@ export default function ChartCheck({
               {error && (
                 <div className="error" role="alert">
                   {error} The last completed result is shown.
+                  {form.mode === "live" &&
+                    form.mint === SNAPSHOT_MINT &&
+                    form.date === SNAPSHOT_DATE && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const f = { ...form, mode: "snapshot" };
+                          setForm(f);
+                          void run(f);
+                        }}
+                      >
+                        Open saved observations · 2 Dec, 20:30 UTC
+                      </button>
+                    )}
                 </div>
               )}
             </form>
@@ -278,7 +319,7 @@ export default function ChartCheck({
                 disabled={busy}
                 onClick={() => {
                   const f = {
-                    mint: "DLp9NAmY1UHsxhPMRNxr8ntZNBCdg3njRAATrgxtH4Vy",
+                    mint: SNAPSHOT_MINT,
                     date: EXAMPLE,
                     claim: "10.0",
                     mode: "live",
@@ -305,7 +346,7 @@ export default function ChartCheck({
                 <i /> Evidence report
               </span>
               <span>
-                {newest ? "Archived case" : "Live query"} · {day} UTC
+                {sourceLabel} · {day} UTC
               </span>
             </div>
             <div className="eBody">
