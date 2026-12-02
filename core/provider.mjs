@@ -126,7 +126,8 @@ async function requestOnce(url, ctx) {
   ctx.signal?.addEventListener("abort", onCancel, { once: true });
   const timer = setTimeout(onCancel, byAddressTimeout);
   try {
-    const res = await ctx.request(url, {
+    const request = ctx.request;
+    const res = await request(url, {
       headers: { accept: "application/json", ...ctx.config.headers },
       credentials: "omit",
       signal: controller.signal,
