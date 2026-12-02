@@ -13,7 +13,7 @@ import {
 } from "./presentation";
 import type { Report } from "./types";
 import "./chartcheck.css";
-type Form = { mint: string; date: string; claim: string; mode: string };
+export type Form = { mint: string; date: string; claim: string; mode: string };
 const example = (claim: string): Form => ({
   mint: SOL,
   date: EXAMPLE,
@@ -43,7 +43,25 @@ function Mark() {
     </svg>
   );
 }
-export default function ChartCheck({ initial }: { initial: Report }) {
+type Lookup = (form: Form, signal: AbortSignal) => Promise<Report>;
+
+async function serverLookup(form: Form, signal: AbortSignal): Promise<Report> {
+  const response = await fetch("/api/check?" + new URLSearchParams(form), {
+    signal,
+  });
+  const result = await response.json();
+  if (!response.ok || result.error)
+    throw Error(result.error || "The check could not be completed.");
+  return result;
+}
+
+export default function ChartCheck({
+  initial,
+  lookup = serverLookup,
+}: {
+  initial: Report;
+  lookup?: Lookup;
+}) {
   const [form, setForm] = useState<Form>(example("2.8")),
     [result, setResult] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -72,10 +90,7 @@ export default function ChartCheck({ initial }: { initial: Report }) {
     setToast("");
     try {
       const params = new URLSearchParams(f);
-      const res = await fetch("/api/check?" + params, { signal: ctl.signal });
-      const data = await res.json();
-      if (!res.ok || data.error)
-        throw Error(data.error || "The check could not be completed.");
+      const data = await lookup(f, ctl.signal);
       if (version !== pending.current) return;
       setResult(data);
       setSelected(0);
@@ -138,7 +153,7 @@ export default function ChartCheck({ initial }: { initial: Report }) {
       </a>
       <header className="top">
         <div className="wrap mast">
-          <a className="brand" href="/" aria-label="ChartCheck home">
+          <a className="brand" href="./" aria-label="ChartCheck home">
             <Mark />
             ChartCheck
           </a>
