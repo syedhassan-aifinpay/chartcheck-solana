@@ -2,7 +2,7 @@
 
 ChartCheck helps a reporter verify a Solana price headline before publishing. Enter a token's mint address, a percentage claim and a completed UTC date. The evidence report compares the peak or trough with the closing return in each sampled pool, identifies coverage gaps and links back to the data.
 
-[Open ChartCheck](https://syedhassan-aifinpay.github.io/chartcheck-solana/) · [Reproduce the 1 December SOL case](docs/december-1-sol.md)
+[Open ChartCheck](https://syedhassan-aifinpay.github.io/chartcheck-solana/) · [Watch the 65-second demo](https://syedhassan-aifinpay.github.io/chartcheck-solana/demo/) · [Reproduce the 1 December SOL case](docs/december-1-sol.md)
 
 ![ChartCheck claim desk with a saved SOL price claim](docs/screens/01-claim-desk.png)
 
